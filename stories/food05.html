@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동네 지도</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-kr@5/400.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; }
+  body { font-family: "Noto Serif KR", serif; color: #222; user-select: none; }
+  canvas { display: block; }
+  .ui { position: fixed; z-index: 10; transition: opacity .8s ease; }
+  #hint {
+    left: 50%; bottom: 14vh; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: .12em; color: #aaa; white-space: nowrap; pointer-events: none;
+  }
+  #readout {
+    left: 20px; bottom: 18px; font-size: 11px; letter-spacing: .08em; color: #c4c4c4;
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+  .btn {
+    font: inherit; font-size: 12px; letter-spacing: .2em; color: #222;
+    background: rgba(255,255,255,.85); border: 1px solid #222; padding: 9px 18px;
+    cursor: pointer; transition: background .2s, color .2s;
+  }
+  .btn:hover { background: #222; color: #fff; }
+  #endBtn { right: 20px; bottom: 16px; }
+  #panel3d { right: 20px; bottom: 16px; display: flex; gap: 8px; opacity: 0; pointer-events: none; }
+  #help3d {
+    left: 50%; top: 18px; transform: translateX(-50%); font-size: 11px; letter-spacing: .1em;
+    color: #999; opacity: 0; pointer-events: none; white-space: nowrap;
+  }
+  .hidden { opacity: 0 !important; pointer-events: none !important; }
+  .shown { opacity: 1 !important; pointer-events: auto !important; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="hint" class="ui">불러오는 중…</div>
+<div id="readout" class="ui">x 0 · y 0 · 0</div>
+<button id="endBtn" class="ui btn">END</button>
+<div id="help3d" class="ui">드래그 이동 · 휠 확대 · 우클릭 드래그 회전 · WASD 이동 · 더블클릭 가까이 보기</div>
+<div id="panel3d" class="ui">
+  <button id="overviewBtn" class="btn">전체 보기</button>
+  <button id="backBtn" class="btn">← 돌아가기</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { MapControls } from 'three/addons/controls/MapControls.js';
+
+/* ───────── 기억 문장 (순서대로 생성, 끝나면 처음부터 반복) ───────── */
+const MEMORIES = [
+  '어린이집에서 지도를 그리는 시간이었다',
+  '옆에서 선생님이 다른 아이의 지도를 보더니',
+  '그 아이를 혼냈다',
+  '너네 집 근처에 꽃집이 어디 있고',
+  '병원이 어디 있어',
+  '매일 통학버스로 데려다줘서 다 아는데',
+  '그러더니 옆에 있는 내 지도를 꺼내 비교했다',
+  '이렇게 정확하게 그리라고',
+  '나는 가만히 있었다',
+  '내 지도에 정확한 곳이라고는 집 밖에 없었다',
+  '사실 집 주변과 길도 다 달라서 집도 정확하게 있다고 할 순 없었다',
+  '나는 상상해서 지도를 그리는 건 줄 알았기에',
+  '내가 거짓말을 하고 있다는 사실조차 몰랐다',
+  '선생님은 그 아이와 같이 나도 데려다주면서',
+  '왜 동네와 다르다는 걸 몰랐을까?',
+  '우리집은 구세무소 골목이라고도 불리고',
+  '황진이 골목이라고도 불렸다가',
+  '그냥 사거리 골목이 되기도 했다',
+  '겨울밤 골목에서 가장 반가운 소리는',
+  '찹싸알떡을 외치시며 수레를 끄는 소리',
+  '두번째로 반가운 것은 사거리에 있는 붕어빵 포장마차',
+  '그 시간 골목을 지나다니는 사람이라곤',
+  '우리집을 포함한 가게 딸린 주택에 사는 사람 몇몇',
+  '식당은 문을 닫을 시간이었으니',
+  '미시주점에 출근하는 여성들 뿐이었다',
+  '기존 가게 중 끝까지 남은 우리 할아버지가 운영하시는 한약방 뿐이었다',
+  '62년 영업을 끝으로 작년에 문을 닫았다',
+  '원래는 세탁소도 목공소도 있었다',
+  '목공소는 우리집 맞은편에 있어서',
+  '창문에서 눈이 마주치면 인사를 해주셨다',
+  '손님이 집에 오는 날은 많았지만',
+  '이웃이랑 대화하는 건 창문 혹은',
+  '열쇠가 없어 담을 넘다가 걸렸을 때 말곤 없었다',
+  '그럼 나는 심부름 갈 때 할인을 받기 위해 하는 말처럼',
+  '영화당 손녀예요 라고 도둑아님을 어필했다',
+  '옆집 어머니가 자기네 집을 통해 들어가라고 했다',
+  '그게 더 어려워서 사양했다',
+  '담 넘는 건 가족들이 모르고 있었는데',
+  '어느날 할아버지가 따라오라더니',
+  '이웃집인 줄 알았던 곳의 문을 땄다',
+  '누가 들어가는 걸 본 적 없는 집이긴 했지만',
+  '문과 집 사이에 좁고 짧은 길이 있었는데 우리집과 옆집의 공용이었다',
+  '그 길 벽에 파인 흠에서 꺼낸 열쇠를 흔들어 보이셨다',
+  '이게 여분 열쇠야',
+  '집에 아무도 없으면 열쇠 여기 있으니까 챙겨',
+  '그걸 왜 이제 알려주셨지',
+  '그런데 길을 들어가기 전 먼저 나오는 문을 또 어떻게 따지',
+  '이젠 열쇠를 찾기 위한 열쇠를 찾아야 했다',
+];
+
+/* ───────── 설정 ───────── */
+const FONT_FAMILY = '"Times", serif';
+const TEXT_SIZE = 20;      // 월드 단위 글자 크기 (2D에서 ≈ 15px)
+const TEX_SCALE = 4;       // 텍스처 해상도 배율 (가까이서 선명하게)
+const SPEED = 230;         // 이동 속도 (단위/초)
+const GAP = 18;            // 문장 사이 간격
+const FOV = 40;
+const PATH_STEP = 4;       // 경로 기록 간격
+const TRANSITION_MS = 7000;
+const FINAL_TILT = THREE.MathUtils.degToRad(54); // 수직에서 기울어진 각도
+const BG_3D = new THREE.Color('#efefeb');
+
+/* ───────── 숨겨진 지형 (2D에선 평평, END 후 드러남) ───────── */
+const AMP = 300; // 굴곡 높이
+// JS와 GLSL이 같은 식을 쓰도록 동일하게 작성
+function terrain(x, z) {
+  const wx = x + 220 * Math.sin(z * 0.0009 + 1.3);
+  const wz = z + 220 * Math.sin(x * 0.0008 + 0.4);
+  let h = 0;
+  h += 0.55 * Math.sin(wx * 0.0011 + wz * 0.0005 + 0.7);
+  h += 0.35 * Math.sin(-wx * 0.0007 + wz * 0.0013 + 2.1);
+  h += 0.32 * Math.sin(wx * 0.0024 - wz * 0.0017 + 4.0);
+  h += 0.14 * Math.sin(wx * 0.0043 + wz * 0.0036 + 1.1);
+  return h * AMP;
+}
+const TERRAIN_GLSL = /* glsl */`
+uniform float uReveal;
+float terrainH(vec2 p) {
+  float wx = p.x + 220.0 * sin(p.y * 0.0009 + 1.3);
+  float wz = p.y + 220.0 * sin(p.x * 0.0008 + 0.4);
+  float h = 0.0;
+  h += 0.55 * sin(wx * 0.0011 + wz * 0.0005 + 0.7);
+  h += 0.35 * sin(-wx * 0.0007 + wz * 0.0013 + 2.1);
+  h += 0.32 * sin(wx * 0.0024 - wz * 0.0017 + 4.0);
+  h += 0.14 * sin(wx * 0.0043 + wz * 0.0036 + 1.1);
+  return h * ${AMP.toFixed(1)};
+}
+`;
+const terrainUniforms = { uReveal: { value: 0 } };
+let reveal = 0;
+
+/* ───────── 기본 장면 ───────── */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const maxAniso = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#ffffff');
+scene.fog = new THREE.Fog(scene.background, 1e6, 2e6);
+scene.fog.color = scene.background; // 같은 색 객체 공유
+
+const camera = new THREE.PerspectiveCamera(FOV, innerWidth / innerHeight, 1, 3e6);
+
+// 무한해 보이는 흰 평면 (카메라를 따라다니며, 정점 셰이더에서 지형 높이를 줌)
+const GROUND_SEG = 400;
+const groundMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+groundMat.onBeforeCompile = (sh) => {
+  sh.uniforms.uReveal = terrainUniforms.uReveal;
+  sh.vertexShader = TERRAIN_GLSL + 'varying float vShade;\n' + sh.vertexShader.replace(
+    '#include <project_vertex>',
+    `vec4 wp = modelMatrix * vec4(transformed, 1.0);
+     float h0 = terrainH(wp.xz);
+     float hx = terrainH(wp.xz + vec2(3.0, 0.0));
+     float hz = terrainH(wp.xz + vec2(0.0, 3.0));
+     vec3 n = normalize(vec3(-(hx - h0) * uReveal, 3.0, -(hz - h0) * uReveal));
+     vec3 L = normalize(vec3(-0.55, 0.7, 0.25));
+     vShade = clamp(1.0 + 1.6 * (dot(n, L) - L.y), 0.66, 1.02);
+     wp.y += h0 * uReveal;
+     vec4 mvPosition = viewMatrix * wp;
+     gl_Position = projectionMatrix * mvPosition;`
+  );
+  sh.fragmentShader = 'varying float vShade;\n' + sh.fragmentShader.replace(
+    '#include <color_fragment>',
+    '#include <color_fragment>\n diffuseColor.rgb *= vShade;'
+  );
+};
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1, GROUND_SEG, GROUND_SEG), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.renderOrder = -1;
+scene.add(ground);
+
+// 지면 크기·위치와 카메라 클리핑을 현재 시점 거리에 맞춤
+function updateGround(cx, cz, dist) {
+  const size = Math.pow(2, Math.ceil(Math.log2(Math.max(dist * 12, 2000))));
+  const cell = size / GROUND_SEG;
+  ground.scale.set(size, size, 1);
+  ground.position.set(Math.round(cx / cell) * cell, 0, Math.round(cz / cell) * cell);
+  camera.near = Math.max(0.5, dist * 0.01);
+  camera.far = dist * 40;
+  camera.updateProjectionMatrix();
+}
+
+// 문장도 지형을 따라 휘도록 길이 방향으로 잘게 나눈 평면 사용
+const planeGeo = new THREE.PlaneGeometry(1, 1, 32, 1);
+function textOnBeforeCompile(sh) {
+  sh.uniforms.uReveal = terrainUniforms.uReveal;
+  sh.vertexShader = TERRAIN_GLSL + sh.vertexShader.replace(
+    '#include <project_vertex>',
+    `vec4 wp = modelMatrix * vec4(transformed, 1.0);
+     wp.y += (terrainH(wp.xz) + 0.6) * uReveal;
+     vec4 mvPosition = viewMatrix * wp;
+     gl_Position = projectionMatrix * mvPosition;`
+  );
+}
+
+/* ───────── 텍스트 텍스처 (문장별 캐시) ───────── */
+const texCache = new Map();
+function getText(str) {
+  if (texCache.has(str)) return texCache.get(str);
+  const fpx = TEXT_SIZE * TEX_SCALE;
+  const font = `400 ${fpx}px ${FONT_FAMILY}`;
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d');
+  g.font = font;
+  const pad = fpx * 0.25;
+  c.width = Math.ceil(g.measureText(str).width + pad * 2);
+  c.height = Math.ceil(fpx * 1.5);
+  g.font = font;
+  g.fillStyle = '#1d1d1b';
+  g.textBaseline = 'middle';
+  g.fillText(str, pad, c.height / 2 + fpx * 0.05);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  const entry = { tex, w: c.width / TEX_SCALE, h: c.height / TEX_SCALE };
+  texCache.set(str, entry);
+  return entry;
+}
+
+/* ───────── 상태 & 기록 ───────── */
+let mode = 'loading'; // loading → 2d → transition → 3d
+const player = new THREE.Vector3(0, 0, 0);
+const camTarget = new THREE.Vector3(0, 0, 0);
+const lastSpawn = new THREE.Vector3(0, 0, 0);
+const lastDir = new THREE.Vector2(1, 0);
+const lastPathPt = new THREE.Vector3(0, 0, 0);
+let memIndex = 0, travel = 0, need = 1;
+const bbox = new THREE.Box2();
+const fading = [];
+const startTime = performance.now();
+
+// 좌표는 화면 기준 (x: 오른쪽 +, y: 아래쪽 +), 단위는 2D 시작 화면의 px
+const record = {
+  title: 'food05 — 집과 동네에 대한 기억',
+  coordinateSystem: 'x: right+, y: down+ (2D px, origin = start point)',
+  path: [{ x: 0, y: 0, t: 0 }],
+  texts: [],
+};
+window.food05 = { record };
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const now = () => Math.round(performance.now() - startTime);
+
+function spawnText() {
+  const str = MEMORIES[memIndex % MEMORIES.length];
+  const { tex, w, h } = getText(str);
+
+  // 방향: 직전 문장 위치 → 현재 위치 (평균 방향), 글씨가 뒤집히지 않게 보정
+  let ax = player.x - lastSpawn.x, az = player.z - lastSpawn.z;
+  if (Math.hypot(ax, az) < 1) { ax = lastDir.x; az = lastDir.y; }
+  let theta = Math.atan2(-az, ax);
+  if (theta > Math.PI / 2 + 1e-3) theta -= Math.PI;
+  else if (theta < -Math.PI / 2 - 1e-3) theta += Math.PI;
+
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex, transparent: true, opacity: 0, depthTest: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  mat.onBeforeCompile = textOnBeforeCompile;
+  mat.customProgramCacheKey = () => 'food05-text';
+  const m = new THREE.Mesh(planeGeo, mat);
+  m.rotation.set(-Math.PI / 2, theta, 0, 'YXZ');
+  m.scale.set(w, h, 1);
+  m.position.set(player.x, 0.1, player.z);
+  m.renderOrder = record.texts.length;
+  scene.add(m);
+  fading.push({ mat, t0: performance.now() });
+
+  record.texts.push({
+    index: record.texts.length, text: str,
+    x: r1(player.x), y: r1(player.z),
+    rotationDeg: r1(-THREE.MathUtils.radToDeg(theta)), // CSS rotate 기준 (시계방향 +)
+    t: now(),
+  });
+  bbox.expandByPoint(new THREE.Vector2(player.x - w / 2, player.z - w / 2));
+  bbox.expandByPoint(new THREE.Vector2(player.x + w / 2, player.z + w / 2));
+
+  lastSpawn.copy(player);
+  memIndex++;
+  const next = getText(MEMORIES[memIndex % MEMORIES.length]);
+  need = w / 2 + next.w / 2 + GAP;
+  travel = 0;
+}
+
+/* ───────── 입력 ───────── */
+// e.code 사용 → 한글 자판 상태에서도 WASD 동작
+const KEYMAP = {
+  ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd',
+  ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r',
+};
+const keys = new Set();
+addEventListener('keydown', (e) => {
+  const k = KEYMAP[e.code];
+  if (!k) return;
+  e.preventDefault();
+  keys.add(k);
+  if (mode === '2d') hint.classList.add('hidden');
+});
+addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
+addEventListener('blur', () => keys.clear());
+
+function inputVector() {
+  let x = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
+  let z = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
+  const len = Math.hypot(x, z);
+  return len ? [x / len, z / len] : [0, 0];
+}
+
+/* ───────── UI ───────── */
+const hint = document.getElementById('hint');
+const readout = document.getElementById('readout');
+const endBtn = document.getElementById('endBtn');
+const panel3d = document.getElementById('panel3d');
+const help3d = document.getElementById('help3d');
+
+endBtn.addEventListener('click', () => { endBtn.blur(); startTransition(); });
+
+document.getElementById('overviewBtn').addEventListener('click', () => {
+  flyTo(overview.target, overview.pos, 1600);
+});
+
+document.getElementById('backBtn').addEventListener('click', () => {
+  location.href = '../next.html';
+});
+
+/* ───────── 카메라 유틸 ───────── */
+const tanHalf = () => Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+const height2D = () => (innerHeight / 2) / tanHalf(); // 1 단위 = 1px
+function placeCamera(target, r, tilt) {
+  const t = Math.max(tilt, 1e-4);
+  camera.position.set(target.x, target.y + r * Math.cos(t), target.z + r * Math.sin(t));
+  camera.lookAt(target);
+  updateGround(target.x, target.z, r);
+}
+const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+/* ───────── 2D → 3D 전환 ───────── */
+let tr = null;
+const overview = { target: new THREE.Vector3(), pos: new THREE.Vector3() };
+
+function startTransition() {
+  if (mode !== '2d') return;
+  mode = 'transition';
+  keys.clear();
+  endBtn.classList.add('hidden');
+  hint.classList.add('hidden');
+  readout.classList.add('hidden');
+
+  const c = new THREE.Vector3(player.x, 0, player.z);
+  let size = 700;
+  if (!bbox.isEmpty()) {
+    const center = bbox.getCenter(new THREE.Vector2());
+    const sz = bbox.getSize(new THREE.Vector2());
+    c.set(center.x, 0, center.y);
+    size = Math.max(sz.x / camera.aspect, sz.y * 1.4, 500);
+  }
+  const r0 = height2D();
+  const D = Math.max((size / 2 / tanHalf()) * 1.25, r0 * 2.2);
+
+  tr = { t0: performance.now(), from: camTarget.clone(), to: c, r0, D };
+  overview.target.set(c.x, terrain(c.x, c.z), c.z);
+  overview.pos.set(c.x, overview.target.y + D * Math.cos(FINAL_TILT), c.z + D * Math.sin(FINAL_TILT));
+}
+
+const WHITE = new THREE.Color('#ffffff');
+function updateTransition() {
+  const p = clamp01((performance.now() - tr.t0) / TRANSITION_MS);
+  const eZoom = ease(clamp01(p / 0.85));         // 먼저 서서히 축소
+  const eTilt = ease(clamp01((p - 0.22) / 0.78)); // 이어서 기울며 상승
+  const eMove = ease(clamp01(p / 0.9));
+  // 기울어지기 시작하면 백지 아래 숨어 있던 굴곡이 서서히 솟아오름
+  reveal = ease(clamp01((p - 0.3) / 0.7));
+  terrainUniforms.uReveal.value = reveal;
+
+  const r = tr.r0 * Math.pow(tr.D / tr.r0, eZoom);
+  const tilt = FINAL_TILT * eTilt;
+  const target = tr.from.clone().lerp(tr.to, eMove);
+  target.y = terrain(target.x, target.z) * reveal;
+  placeCamera(target, r, tilt);
+
+  scene.background.copy(WHITE).lerp(BG_3D, eTilt);
+  scene.fog.near = THREE.MathUtils.lerp(1e6, tr.D * 1.3, eTilt);
+  scene.fog.far = THREE.MathUtils.lerp(2e6, tr.D * 5, eTilt);
+
+  if (p >= 1) enter3D(target);
+}
+
+/* ───────── 3D 탐색 ───────── */
+let controls = null;
+let fly = null;
+function enter3D(target) {
+  mode = '3d';
+  controls = new MapControls(camera, renderer.domElement);
+  controls.target.copy(target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.zoomToCursor = true;
+  controls.minDistance = 25;
+  controls.maxDistance = tr.D * 4;
+  controls.maxPolarAngle = Math.PI / 2 - 0.06;
+  controls.update();
+  panel3d.classList.add('shown');
+  help3d.classList.add('shown');
+  setTimeout(() => help3d.classList.remove('shown'), 6000);
+}
+
+function flyTo(toTarget, toPos, dur = 1200) {
+  if (!controls) return;
+  fly = {
+    t0: performance.now(), dur,
+    fromT: controls.target.clone(), fromP: camera.position.clone(),
+    toT: toTarget.clone(), toP: toPos.clone(),
+  };
+  controls.enabled = false;
+}
+
+const raycaster = new THREE.Raycaster();
+const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+renderer.domElement.addEventListener('dblclick', (e) => {
+  if (mode !== '3d') return;
+  const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  raycaster.setFromCamera(ndc, camera);
+  const hit = pickTerrain(raycaster.ray);
+  if (!hit) return;
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.y < 0.35) { dir.y = 0.35; dir.normalize(); }
+  flyTo(hit, hit.clone().add(dir.multiplyScalar(150)));
+});
+
+// 지형 표면과 광선의 교차점 (전진 탐색 후 이분법으로 다듬기)
+function pickTerrain(ray) {
+  const dist = camera.position.distanceTo(controls.target);
+  const step = Math.max(dist / 150, 2);
+  const p = new THREE.Vector3();
+  for (let i = 1; i < 2000; i++) {
+    ray.at(i * step, p);
+    if (p.y < terrain(p.x, p.z)) {
+      let a = (i - 1) * step, b = i * step;
+      for (let j = 0; j < 24; j++) {
+        const m = (a + b) / 2;
+        ray.at(m, p);
+        if (p.y < terrain(p.x, p.z)) b = m; else a = m;
+      }
+      return ray.at(b, new THREE.Vector3());
+    }
+  }
+  return null;
+}
+
+function update3D(dt) {
+  if (fly) {
+    const p = clamp01((performance.now() - fly.t0) / fly.dur);
+    const e = ease(p);
+    controls.target.lerpVectors(fly.fromT, fly.toT, e);
+    camera.position.lerpVectors(fly.fromP, fly.toP, e);
+    camera.lookAt(controls.target);
+    if (p >= 1) { fly = null; controls.enabled = true; }
+  } else {
+    // WASD / 방향키로 평면 위 이동
+    const [ix, iz] = inputVector();
+    if (ix || iz) {
+      const dist = camera.position.distanceTo(controls.target);
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      fwd.y = 0; fwd.normalize();
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const move = right.multiplyScalar(ix).add(fwd.multiplyScalar(-iz)).multiplyScalar(dist * 0.8 * dt);
+      camera.position.add(move);
+      controls.target.add(move);
+    }
+    // 시점 중심이 지형 높이를 따라가도록
+    const dy = (terrain(controls.target.x, controls.target.z) - controls.target.y) * (1 - Math.exp(-dt * 5));
+    controls.target.y += dy;
+    camera.position.y += dy;
+    controls.update();
+  }
+  // 카메라가 언덕 속으로 들어가지 않게
+  const minY = terrain(camera.position.x, camera.position.z) + 8;
+  if (camera.position.y < minY) camera.position.y = minY;
+
+  const dist = camera.position.distanceTo(controls.target);
+  scene.fog.near = dist * 1.3;
+  scene.fog.far = dist * 5;
+  updateGround(controls.target.x, controls.target.z, dist);
+}
+
+/* ───────── 2D 이동 ───────── */
+function update2D(dt) {
+  const [dx, dz] = inputVector();
+  if (dx || dz) {
+    const step = SPEED * dt;
+    player.x += dx * step;
+    player.z += dz * step;
+    lastDir.set(dx, dz);
+    travel += step;
+
+    if (player.distanceTo(lastPathPt) >= PATH_STEP) {
+      record.path.push({ x: r1(player.x), y: r1(player.z), t: now() });
+      lastPathPt.copy(player);
+    }
+    if (travel >= need) spawnText();
+    readout.textContent = `x ${Math.round(player.x)} · y ${Math.round(player.z)} · ${record.texts.length}`;
+  }
+  const k = 1 - Math.exp(-dt * 6); // 화면이 부드럽게 따라감
+  camTarget.x += (player.x - camTarget.x) * k;
+  camTarget.z += (player.z - camTarget.z) * k;
+  placeCamera(camTarget, height2D(), 0);
+}
+
+/* ───────── 루프 ───────── */
+let last = performance.now();
+function loop() {
+  requestAnimationFrame(loop);
+  const t = performance.now();
+  const dt = Math.min((t - last) / 1000, 0.05);
+  last = t;
+
+  if (mode === '2d') update2D(dt);
+  else if (mode === 'transition') updateTransition();
+  else if (mode === '3d') update3D(dt);
+  else placeCamera(camTarget, height2D(), 0);
+
+  for (let i = fading.length - 1; i >= 0; i--) {
+    const f = fading[i];
+    const p = clamp01((t - f.t0) / 700);
+    f.mat.opacity = p;
+    if (p >= 1) fading.splice(i, 1);
+  }
+  renderer.render(scene, camera);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+/* ───────── 시작: 폰트 로드 후 ───────── */
+const allText = MEMORIES.join('');
+Promise.race([
+  document.fonts.load(`400 ${TEXT_SIZE * TEX_SCALE}px "Noto Serif KR"`, allText),
+  new Promise((r) => setTimeout(r, 4000)),
+]).catch(() => {}).then(() => {
+  MEMORIES.forEach(getText); // 텍스처 미리 생성
+  need = 1;
+  mode = '2d';
+  hint.textContent = '방향키 또는 WASD로 걸어보세요';
+});
+loop();
+</script>
+</body>
+</html>

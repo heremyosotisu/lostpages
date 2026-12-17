@@ -1,0 +1,195 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: rgb(255, 255, 255);
+    color: rgb(1, 7, 14);
+    font-family: "Times", serif;
+    overflow: hidden;
+}
+
+/* 위쪽 타이핑 영역 */
+#writing-area {
+    position: fixed;
+    top: 10%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80%;
+    text-align: left;
+    font-size: 24px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+}
+
+/* 실제 입력창은 화면에서 숨김 */
+#user-input {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    border: none;
+    resize: none;
+}
+
+/* 아래쪽 이미지 영역 */
+.bottom-text {
+    position: fixed;
+    bottom: 40px;
+    left: 80%;
+    transform: translateX(-50%);
+    width: 80%;
+    text-align: center;
+    z-index: 10;
+    pointer-events: none;
+}
+
+.bottom-text img {
+    display: block;
+    max-width: 100%;
+    max-height: 250px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    margin: 0 auto;
+}
+
+
+
+
+
+
+
+/* food02 - 주도권 싸움 */
+
+.battle-page {
+    width: 75%;
+    height: 75vh;
+    margin: 12vh auto 0;
+    overflow-y: auto;
+}
+
+.battle-text {
+    font-family: "Times New Roman", serif;
+    font-size: 25px;
+    line-height: 2;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.website-words {
+    color: rgb(1, 7, 14);
+}
+
+#user-input {
+    position: fixed;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    left: 0;
+    bottom: 0;
+}
+
+.battle-guide {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 13px;
+    opacity: 0.5;
+}
+
+.back-button {
+    position: fixed;
+    top: 30px;
+    left: 30px;
+    color: inherit;
+    text-decoration: none;
+    z-index: 10;
+}
+
+.user-words {
+    color: rgb(190, 40, 70);
+}
+
+.food-grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  width: 100%;
+}
+
+.food-item {
+  display: block;
+  color: #222;
+  text-decoration: none;
+  font-family: "Times New Roman", serif;
+  font-size: 18px;
+  text-align: center;
+  transition: opacity 0.2s;
+}
+
+.food-item:hover {
+  opacity: 0.4;
+}
+
+
+
+/* next.html 음식 메뉴 */
+
+.food-menu {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+.food-menu h1 {
+    font-size: 36px;
+    margin-bottom: 15px;
+}
+
+.food-menu p {
+    margin-bottom: 50px;
+}
+
+.food-grid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+    width: 100%;
+}
+
+.food-item {
+    display: block;
+    color: #222;
+    text-decoration: none;
+    font-family: "Times New Roman", serif;
+    font-size: 26px;
+    text-align: center;
+    background: none;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    transition: opacity 0.2s;
+}
+
+.food-item img {
+    display: none;
+}
+
+.food-item:hover {
+    opacity: 0.4;
+}

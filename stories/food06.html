@@ -1,0 +1,896 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>할머니의 반짓고리</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    /* 이미지 크기 */
+    --image-width: 100px;
+    --image-height: 100px;
+
+    /* 숫자 크기 */
+    --number-size: 110px;
+
+    /* 숫자 격자 간격 */
+    --grid-gap-y: 35px;
+    --grid-gap-x: 50px;
+
+    /* 숫자 색상 */
+    --number-color: #e8e8e8;
+}
+
+body {
+    margin: 0;
+    background: #fff;
+    color: #222;
+    font-family: "Times New Roman", serif;
+    overflow-x: hidden;
+}
+
+/* 상단 */
+.header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    padding: 20px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: white;
+    z-index: 100;
+}
+
+.header a {
+    color: #222;
+    text-decoration: none;
+    font-size: 15px;
+}
+
+.header-title {
+    font-size: 18px;
+}
+
+/* 정렬 메뉴 */
+.sort-panel {
+    position: fixed;
+    top: 65px;
+    left: 0;
+    width: 100%;
+    padding: 15px 30px;
+    background: white;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.sort-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.sort-button {
+    background: transparent;
+    border: 1px solid #ccc;
+    border-radius: 20px;
+    padding: 7px 14px;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    color: #222;
+}
+
+.sort-button:hover,
+.sort-button.active {
+    background: #222;
+    color: white;
+    border-color: #222;
+}
+
+/* 사용자 정렬 버튼 */
+.custom-button-wrap {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #ccc;
+    border-radius: 20px;
+    overflow: hidden;
+}
+
+.custom-button-wrap .sort-button {
+    border: none;
+    border-radius: 0;
+}
+
+.delete-button {
+    border: none;
+    border-left: 1px solid #ddd;
+    background: transparent;
+    color: #999;
+    padding: 7px 9px;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.delete-button:hover {
+    color: white;
+    background: #b33;
+}
+
+.add-button {
+    border: none;
+    background: transparent;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+    text-decoration: underline;
+    padding: 7px;
+}
+
+/* 정렬 추가 입력창 */
+.add-area {
+    display: none;
+    position: fixed;
+    top: 125px;
+    left: 30px;
+    z-index: 110;
+    background: white;
+    border: 1px solid #ddd;
+    padding: 15px;
+    gap: 8px;
+    align-items: center;
+}
+
+.add-area.show {
+    display: flex;
+}
+
+.add-area input {
+    width: 150px;
+    border: none;
+    border-bottom: 1px solid #222;
+    outline: none;
+    padding: 7px 3px;
+    font-family: inherit;
+    font-size: 15px;
+}
+
+.add-area button {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 14px;
+}
+
+/* 안내문 */
+.instruction {
+    position: fixed;
+    bottom: 20px;
+    left: 30px;
+    font-size: 12px;
+    color: #999;
+    z-index: 150;
+    pointer-events: none;
+}
+
+/* =========================
+   메인 이미지 영역
+========================= */
+
+.image-area {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    padding-top: 165px;
+    overflow: hidden;
+}
+
+/* =========================
+   숫자 레이어
+   이미지를 포함하지 않는 독립 요소
+========================= */
+
+.number-layer {
+    position: absolute;
+    top: 165px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    display: grid;
+    grid-template-columns: repeat(3, var(--image-width));
+    gap: var(--grid-gap-y) var(--grid-gap-x);
+    z-index: 0;
+    pointer-events: none;
+}
+
+.number-item {
+    width: var(--image-width);
+    height: var(--image-height);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: var(--number-size);
+    line-height: 1;
+    color: var(--number-color);
+}
+
+/* =========================
+   이미지
+========================= */
+
+.image-item {
+    position: absolute;
+    width: var(--image-width);
+    height: var(--image-height);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+    z-index: 2;
+
+    transition:
+        left 0.55s ease,
+        top 0.55s ease,
+        transform 0.3s ease;
+}
+
+.image-item img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    pointer-events: none;
+    -webkit-user-drag: none;
+}
+
+.image-item:active {
+    cursor: grabbing;
+}
+
+.image-item.dragging {
+    transition: none;
+    z-index: 20;
+    transform: scale(1.08);
+}
+
+/* =========================
+   정렬 상태
+========================= */
+
+.image-area.grid-mode .image-item {
+    cursor: default;
+}
+
+/* 모바일 */
+@media (max-width: 600px) {
+
+    :root {
+        --image-width: 85px;
+        --image-height: 95px;
+        --number-size: 80px;
+        --grid-gap-y: 30px;
+        --grid-gap-x: 15px;
+    }
+
+    .header {
+        padding: 15px;
+    }
+
+    .sort-panel {
+        padding: 12px 15px;
+        top: 50px;
+    }
+
+    .add-area {
+        left: 15px;
+        top: 150px;
+    }
+
+    .number-layer {
+        top: 200px;
+    }
+
+    .image-area {
+        padding-top: 200px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header class="header">
+    <a href="../next.html">← 돌아가기</a>
+    <div class="header-title">FOOD 06</div>
+</header>
+
+<nav class="sort-panel">
+    <div class="sort-buttons" id="sort-buttons">
+        <button class="sort-button active" data-sort="scatter">처음 상태</button>
+        <button class="sort-button" data-sort="number">오래된순</button>
+        <button class="sort-button" data-sort="size">미련순</button>
+        <button class="sort-button" data-sort="random">손이가는순</button>
+    </div>
+
+    <button class="add-button" id="add-toggle">+ 정렬 추가</button>
+</nav>
+
+<div class="add-area" id="add-area">
+    <input type="text" id="sort-name" placeholder="예: 기억순" maxlength="20">
+    <button id="save-sort">저장</button>
+    <button id="cancel-sort">취소</button>
+</div>
+
+<main class="image-area" id="image-area">
+
+    <!-- 숫자는 이미지와 독립적으로 존재 -->
+    <div class="number-layer" id="number-layer"></div>
+
+</main>
+
+<div class="instruction" id="instruction">
+    이미지를 드래그해서 자유롭게 배열해보세요.
+</div>
+
+<script>
+(() => {
+
+// =========================================
+// 1. 이미지 목록
+// =========================================
+
+const images = [
+    { id: "food01", src: "../images/할오1.PNG" },
+    { id: "food02", src: "../images/할오2.PNG" },
+    { id: "food03", src: "../images/할오3.PNG" },
+    { id: "food04", src: "../images/할오4.PNG" },
+    { id: "food05", src: "../images/할오5.PNG" },
+    { id: "food06", src: "../images/할오6.PNG" },
+    { id: "food07", src: "../images/할오7.PNG" },
+    { id: "food08", src: "../images/할오8.PNG" },
+    { id: "food09", src: "../images/할오9.PNG" },
+    { id: "food10", src: "../images/할오10.PNG" },
+    { id: "food11", src: "../images/할오11.PNG" },
+    { id: "food12", src: "../images/할오12.PNG" }
+];
+
+const area = document.getElementById("image-area");
+const numberLayer = document.getElementById("number-layer");
+const buttons = document.getElementById("sort-buttons");
+const addToggle = document.getElementById("add-toggle");
+const addArea = document.getElementById("add-area");
+const sortName = document.getElementById("sort-name");
+const saveSort = document.getElementById("save-sort");
+const cancelSort = document.getElementById("cancel-sort");
+const instruction = document.getElementById("instruction");
+
+const STORAGE_KEY = "food06_custom_sorts";
+
+let customSorts = JSON.parse(
+    localStorage.getItem(STORAGE_KEY) || "[]"
+);
+
+let currentMode = "scatter";
+let positions = {};
+let dragged = null;
+let startX = 0;
+let startY = 0;
+let originalX = 0;
+let originalY = 0;
+
+// =========================================
+// 2. 고정 숫자 생성
+// =========================================
+
+images.forEach((item, index) => {
+
+    const number = document.createElement("div");
+
+    number.className = "number-item";
+    number.textContent = index + 1;
+
+    numberLayer.appendChild(number);
+});
+
+// =========================================
+// 3. 이미지 생성
+// =========================================
+
+images.forEach((item) => {
+
+    const element = document.createElement("div");
+
+    element.className = "image-item";
+    element.dataset.id = item.id;
+
+    const img = document.createElement("img");
+    img.src = item.src;
+    img.alt = item.id;
+    img.draggable = false;
+
+    element.appendChild(img);
+    area.appendChild(element);
+
+    positions[item.id] = { x: 0, y: 0 };
+
+    element.addEventListener("pointerdown", startDrag);
+    element.addEventListener("pointermove", moveDrag);
+    element.addEventListener("pointerup", endDrag);
+    element.addEventListener("pointercancel", endDrag);
+});
+
+const elements = [...area.querySelectorAll(".image-item")];
+
+// =========================================
+// 4. 숫자 위치 계산
+// =========================================
+
+function getGridPositions() {
+
+    const numberItems = [...numberLayer.children];
+
+    return numberItems.map((number) => {
+
+        const rect = number.getBoundingClientRect();
+        const areaRect = area.getBoundingClientRect();
+
+        return {
+            x: rect.left - areaRect.left +
+                (rect.width - parseFloat(
+                    getComputedStyle(document.documentElement)
+                    .getPropertyValue("--image-width")
+                )) / 2,
+
+            y: rect.top - areaRect.top +
+                (rect.height - parseFloat(
+                    getComputedStyle(document.documentElement)
+                    .getPropertyValue("--image-height")
+                )) / 2
+        };
+    });
+}
+
+// =========================================
+// 5. 처음 상태: 이미지 흩뿌리기
+// =========================================
+
+function scatterImages() {
+
+    currentMode = "scatter";
+
+    area.classList.remove("grid-mode");
+
+    elements.forEach((element) => {
+
+        const id = element.dataset.id;
+
+        const availableWidth = area.clientWidth;
+        const availableHeight = Math.max(
+            window.innerHeight - 180,
+            350
+        );
+
+        const maxX = Math.max(
+            0,
+            availableWidth - element.offsetWidth
+        );
+
+        const maxY = Math.max(
+            0,
+            availableHeight - element.offsetHeight
+        );
+
+        positions[id] = {
+            x: Math.random() * maxX,
+            y: 165 + Math.random() * maxY
+        };
+
+        applyPosition(element);
+    });
+
+    updateButtons("scatter");
+
+    instruction.textContent =
+        "이미지를 드래그해서 자유롭게 배열해보세요.";
+}
+
+function applyPosition(element) {
+
+    const id = element.dataset.id;
+    const pos = positions[id];
+
+    element.style.left = pos.x + "px";
+    element.style.top = pos.y + "px";
+}
+
+// =========================================
+// 6. 이미지 드래그
+// =========================================
+
+function startDrag(e) {
+
+    if (currentMode !== "scatter") return;
+
+    dragged = e.currentTarget;
+
+    dragged.classList.add("dragging");
+
+    startX = e.clientX;
+    startY = e.clientY;
+
+    const id = dragged.dataset.id;
+
+    originalX = positions[id].x;
+    originalY = positions[id].y;
+
+    dragged.setPointerCapture(e.pointerId);
+}
+
+function moveDrag(e) {
+
+    if (!dragged || e.currentTarget !== dragged) return;
+
+    const id = dragged.dataset.id;
+
+    let newX = originalX + e.clientX - startX;
+    let newY = originalY + e.clientY - startY;
+
+    const maxX = area.clientWidth - dragged.offsetWidth;
+
+    newX = Math.max(0, Math.min(newX, maxX));
+    newY = Math.max(165, newY);
+
+    positions[id] = {
+        x: newX,
+        y: newY
+    };
+
+    applyPosition(dragged);
+}
+
+function endDrag(e) {
+
+    if (!dragged || e.currentTarget !== dragged) return;
+
+    dragged.classList.remove("dragging");
+    dragged = null;
+}
+
+// =========================================
+// 7. 버튼 활성화
+// =========================================
+
+function updateButtons(active) {
+
+    document.querySelectorAll(".sort-button").forEach((button) => {
+
+        button.classList.toggle(
+            "active",
+            button.dataset.sort === active
+        );
+    });
+}
+
+// =========================================
+// 8. 이미지 정렬
+// =========================================
+
+function arrangeImages(order, mode) {
+
+    currentMode = mode;
+
+    area.classList.add("grid-mode");
+
+    const gridPositions = getGridPositions();
+
+    order.forEach((id, index) => {
+
+        const element = elements.find(
+            el => el.dataset.id === id
+        );
+
+        if (!element || !gridPositions[index]) return;
+
+        positions[id] = {
+            x: gridPositions[index].x,
+            y: gridPositions[index].y
+        };
+
+        applyPosition(element);
+        area.appendChild(element);
+    });
+
+    updateButtons(mode);
+
+    instruction.textContent =
+        "정렬된 이미지들. 처음 상태를 누르면 다시 흩어집니다.";
+}
+
+// =========================================
+// 9. 기본 정렬
+// =========================================
+
+function getNumberOrder() {
+    return images.map(item => item.id).sort();
+}
+
+function getSizeOrder() {
+
+    return [...elements]
+        .sort((a, b) => {
+
+            const imgA = a.querySelector("img");
+            const imgB = b.querySelector("img");
+
+            const sizeA = imgA.naturalWidth * imgA.naturalHeight;
+            const sizeB = imgB.naturalWidth * imgB.naturalHeight;
+
+            return sizeA - sizeB;
+        })
+        .map(el => el.dataset.id);
+}
+
+function getRandomOrder() {
+
+    const order = images.map(item => item.id);
+
+    for (let i = order.length - 1; i > 0; i--) {
+
+        const j = Math.floor(Math.random() * (i + 1));
+
+        [order[i], order[j]] = [order[j], order[i]];
+    }
+
+    return order;
+}
+
+// =========================================
+// 10. 정렬 버튼 이벤트
+// =========================================
+
+buttons.addEventListener("click", (e) => {
+
+    const deleteButton = e.target.closest(".delete-button");
+
+    if (deleteButton) {
+        deleteCustomSort(Number(deleteButton.dataset.index));
+        return;
+    }
+
+    const button = e.target.closest(".sort-button");
+    if (!button) return;
+
+    const type = button.dataset.sort;
+
+    if (type === "scatter") {
+        scatterImages();
+    }
+
+    if (type === "number") {
+        arrangeImages(getNumberOrder(), "number");
+    }
+
+    if (type === "size") {
+
+        Promise.all(elements.map(el => {
+            const img = el.querySelector("img");
+            return img.decode().catch(() => {});
+        })).then(() => {
+            arrangeImages(getSizeOrder(), "size");
+        });
+    }
+
+    if (type === "random") {
+        arrangeImages(getRandomOrder(), "random");
+    }
+
+    if (type.startsWith("custom-")) {
+
+        const index = Number(type.replace("custom-", ""));
+        const saved = customSorts[index];
+
+        if (saved) {
+            arrangeImages(saved.order, type);
+
+            instruction.textContent =
+                saved.name + "으로 정렬되었습니다.";
+        }
+    }
+});
+
+// =========================================
+// 11. 정렬 추가 입력창
+// =========================================
+
+addToggle.addEventListener("click", () => {
+
+    addArea.classList.toggle("show");
+
+    if (addArea.classList.contains("show")) {
+        sortName.focus();
+    }
+});
+
+cancelSort.addEventListener("click", () => {
+
+    addArea.classList.remove("show");
+    sortName.value = "";
+});
+
+saveSort.addEventListener("click", saveCustomSort);
+
+sortName.addEventListener("keydown", (e) => {
+
+    if (e.key === "Enter") {
+        saveCustomSort();
+    }
+});
+
+// =========================================
+// 12. 사용자 정렬 저장
+// =========================================
+
+function saveCustomSort() {
+
+    const name = sortName.value.trim();
+
+    if (!name) {
+        alert("정렬 이름을 입력해주세요.");
+        sortName.focus();
+        return;
+    }
+
+    if (currentMode !== "scatter") {
+        alert("이미지를 먼저 자유롭게 배열해주세요.");
+        return;
+    }
+
+    const order = [...elements]
+        .sort((a, b) => {
+
+            const posA = positions[a.dataset.id];
+            const posB = positions[b.dataset.id];
+
+            const rowDifference = posA.y - posB.y;
+
+            if (Math.abs(rowDifference) > 40) {
+                return rowDifference;
+            }
+
+            return posA.x - posB.x;
+        })
+        .map(el => el.dataset.id);
+
+    customSorts.push({
+        name: name,
+        order: order
+    });
+
+    saveToStorage();
+    renderCustomButtons();
+
+    addArea.classList.remove("show");
+    sortName.value = "";
+
+    instruction.textContent =
+        "'" + name + "' 정렬이 저장되었습니다.";
+
+    arrangeImages(
+        order,
+        "custom-" + (customSorts.length - 1)
+    );
+}
+
+// =========================================
+// 13. 사용자 정렬 버튼 생성
+// =========================================
+
+function renderCustomButtons() {
+
+    buttons.querySelectorAll(".custom-button-wrap")
+        .forEach(el => el.remove());
+
+    customSorts.forEach((saved, index) => {
+
+        const wrap = document.createElement("div");
+        wrap.className = "custom-button-wrap";
+
+        const button = document.createElement("button");
+        button.className = "sort-button";
+        button.dataset.sort = "custom-" + index;
+        button.textContent = saved.name;
+
+        const deleteButton = document.createElement("button");
+        deleteButton.className = "delete-button";
+        deleteButton.dataset.index = index;
+        deleteButton.textContent = "×";
+        deleteButton.title = "이 정렬 삭제";
+
+        wrap.appendChild(button);
+        wrap.appendChild(deleteButton);
+
+        buttons.appendChild(wrap);
+    });
+}
+
+// =========================================
+// 14. 사용자 정렬 삭제
+// =========================================
+
+function deleteCustomSort(index) {
+
+    if (!customSorts[index]) return;
+
+    const deletedName = customSorts[index].name;
+    const deletedMode = "custom-" + index;
+
+    if (!confirm("'" + deletedName + "' 정렬을 삭제할까요?")) {
+        return;
+    }
+
+    customSorts.splice(index, 1);
+
+    saveToStorage();
+    renderCustomButtons();
+
+    if (currentMode === deletedMode) {
+
+        scatterImages();
+
+    } else if (currentMode.startsWith("custom-")) {
+
+        const oldIndex = Number(
+            currentMode.replace("custom-", "")
+        );
+
+        if (oldIndex > index) {
+            currentMode = "custom-" + (oldIndex - 1);
+        }
+
+        updateButtons(currentMode);
+    }
+
+    instruction.textContent =
+        "'" + deletedName + "' 정렬이 삭제되었습니다.";
+}
+
+// =========================================
+// 15. 저장
+// =========================================
+
+function saveToStorage() {
+
+    localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(customSorts)
+    );
+}
+
+// =========================================
+// 16. 처음 실행
+// =========================================
+
+renderCustomButtons();
+scatterImages();
+
+})();
+</script>
+
+</body>
+</html>

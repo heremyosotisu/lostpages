@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>불타는 이미지</title>
+
+<style>
+  html, body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    background: #06130f;
+    overflow: hidden;
+  }
+
+  canvas {
+    display: block;
+  }
+
+  #intro {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(10, 6, 6, 0.55);
+    color: #fbeee6;
+    cursor: pointer;
+    font-family: "Noto Serif KR", "Nanum Myeongjo", "Apple SD Gothic Neo", serif;
+    text-align: center;
+    transition: opacity 0.8s ease;
+    z-index: 10;
+  }
+
+  #intro.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #intro h1 {
+    margin: 0;
+    font-weight: 400;
+    font-size: 28px;
+    letter-spacing: 0.12em;
+  }
+
+  #intro p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.8;
+    color: #e8cfc4;
+  }
+
+  .back-button {
+    position: fixed;
+    top: 24px;
+    left: 28px;
+    z-index: 20;
+    color: #fbeee6;
+    font-family: serif;
+    font-size: 14px;
+    text-decoration: none;
+    letter-spacing: 0.08em;
+    opacity: 0.65;
+    transition: opacity 0.3s;
+  }
+
+  .back-button:hover {
+    opacity: 1;
+  }
+</style>
+</head>
+
+<body>
+
+<a href="../next.html" class="back-button">← 돌아가기</a>
+
+<div id="intro">
+  <h1>화면을 클릭해 걸어가기</h1>
+  <p>
+    W 앞 · S 뒤 · A 왼쪽 · D 오른쪽 (방향키도 가능)<br>
+    마우스 또는 Q E 로 방향 돌리기 · Shift 달리기 · ESC 멈추기
+  </p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+(function () {
+
+// ==================================================
+// 1. 기본 설정
+// ==================================================
+
+const EYE = 1.7;
+const WALK = 6;
+const RUN = 20;
+const GROUND_R = 450;
+
+// [굴곡] 땅의 굴곡 세기. 0 = 평평, 1 = 기본, 2 = 두 배로 높고 깊게
+const HILL = 0.3;
+
+// [굴곡] 땅 메시의 격자 한 칸 크기. 작을수록 매끈하지만 무거워짐
+const CELL = 4;
+
+const renderer = new THREE.WebGLRenderer({
+  antialias: true
+});
+
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x06130f);
+
+const camera = new THREE.PerspectiveCamera(
+  70,
+  innerWidth / innerHeight,
+  0.1,
+  2000
+);
+
+camera.rotation.order = "YXZ";
+camera.position.set(0, EYE, 0);
+
+
+// ==================================================
+// 2. 하늘 : 녹색 → 붉은색 → 주황색 → 황금색
+// ==================================================
+
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(1000, 48, 32),
+
+  new THREE.ShaderMaterial({
+
+    side: THREE.BackSide,
+    depthWrite: false,
+
+    vertexShader: `
+      varying vec3 vDir;
+
+      void main() {
+        vDir = position;
+
+        gl_Position =
+          projectionMatrix *
+          modelViewMatrix *
+          vec4(position, 1.0);
+      }
+    `,
+
+    fragmentShader: `
+      precision highp float;
+
+      varying vec3 vDir;
+
+      vec3 ramp(float a) {
+
+        vec3 c0 = vec3(0.020, 0.075, 0.060);
+        vec3 c1 = vec3(0.19, 0.10, 0.09);
+        vec3 c2 = vec3(0.92, 0.27, 0.24);
+        vec3 c3 = vec3(0.96, 0.54, 0.38);
+        vec3 c4 = vec3(0.97, 0.72, 0.43);
+        vec3 c5 = vec3(0.98, 0.81, 0.55);
+
+        vec3 c = c0;
+
+        c = mix(c, c1, smoothstep(0.0, 4.0, a));
+        c = mix(c, c2, smoothstep(3.0, 11.0, a));
+        c = mix(c, c3, smoothstep(10.0, 26.0, a));
+        c = mix(c, c4, smoothstep(24.0, 48.0, a));
+        c = mix(c, c5, smoothstep(45.0, 90.0, a));
+
+        return c;
+      }
+
+      void main() {
+
+        vec3 d = normalize(vDir);
+
+        float a = degrees(
+          asin(clamp(d.y, 0.0, 1.0))
+        );
+
+        vec3 col = ramp(a);
+
+        // 미세한 종이 입자 질감
+
+        float n = fract(
+          sin(
+            dot(
+              gl_FragCoord.xy,
+              vec2(12.9898, 78.233)
+            )
+          ) * 43758.5453
+        );
+
+        col += (n - 0.5) * 0.02;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  })
+);
+
+sky.renderOrder = -1;
+scene.add(sky);
+
+
+// ==================================================
+// 3. 바닥 : 굴곡이 있는 흰색 종이 질감의 평원
+// ==================================================
+
+// [굴곡] 땅의 높이 함수.
+// 아래 셰이더(GLSL)의 terrain() 과 숫자가 반드시 같아야 해.
+// 카메라와 오브젝트가 땅 위에 정확히 얹히도록 JS 쪽에서도 같은 계산을 써.
+function terrainHeight(x, z) {
+
+  return HILL * (
+    7.0 * Math.sin(x * 0.012 + 1.3) * Math.sin(z * 0.010 + 0.4) +
+    4.0 * Math.sin(x * 0.027 + z * 0.021 + 2.0) +
+    2.2 * Math.sin(x * 0.055 - z * 0.043 + 5.0) +
+    0.9 * Math.sin(x * 0.11 + z * 0.13)
+  );
+
+}
+
+const groundMat = new THREE.ShaderMaterial({
+
+  uniforms: {
+    uCam: {
+      value: new THREE.Vector3()
+    },
+    uHill: {
+      value: HILL
+    },
+    uRadius: {
+      value: GROUND_R
+    }
+  },
+
+  vertexShader: `
+    uniform float uHill;
+
+    varying vec3 vW;
+    varying vec3 vN;
+
+    // JS 의 terrainHeight() 와 동일한 높이 계산
+    float terrain(vec2 p) {
+
+      float h =
+        7.0 * sin(p.x * 0.012 + 1.3) * sin(p.y * 0.010 + 0.4) +
+        4.0 * sin(p.x * 0.027 + p.y * 0.021 + 2.0) +
+        2.2 * sin(p.x * 0.055 - p.y * 0.043 + 5.0) +
+        0.9 * sin(p.x * 0.11 + p.y * 0.13);
+
+      return h * uHill;
+    }
+
+    void main() {
+
+      vec4 w = modelMatrix * vec4(position, 1.0);
+
+      w.y = terrain(w.xz);
+
+      // 경사에서 법선을 구해서 빛과 그림자를 표현
+      float e = 2.0;
+
+      float dx =
+        terrain(w.xz + vec2(e, 0.0)) -
+        terrain(w.xz - vec2(e, 0.0));
+
+      float dz =
+        terrain(w.xz + vec2(0.0, e)) -
+        terrain(w.xz - vec2(0.0, e));
+
+      vN = normalize(vec3(-dx, 2.0 * e, -dz));
+
+      vW = w.xyz;
+
+      gl_Position =
+        projectionMatrix *
+        viewMatrix *
+        w;
+    }
+  `,
+
+  fragmentShader: `
+    precision highp float;
+
+    varying vec3 vW;
+    varying vec3 vN;
+
+    uniform vec3 uCam;
+    uniform float uRadius;
+
+    float h21(vec2 p) {
+
+      return fract(
+        sin(dot(p, vec2(127.1, 311.7)))
+        * 43758.5453
+      );
+    }
+
+    float vnoise(vec2 p) {
+
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+
+      f = f * f * (3.0 - 2.0 * f);
+
+      return mix(
+        mix(
+          h21(i),
+          h21(i + vec2(1.0, 0.0)),
+          f.x
+        ),
+
+        mix(
+          h21(i + vec2(0.0, 1.0)),
+          h21(i + vec2(1.0, 1.0)),
+          f.x
+        ),
+
+        f.y
+      );
+    }
+
+    void main() {
+
+      float d = length(vW.xz - uCam.xz);
+
+      // 둥근 지평선 바깥은 그리지 않음
+      if (d > uRadius) discard;
+
+      // 종이결
+
+      float n =
+        (vnoise(vW.xz * 0.08) - 0.5) * 0.05
+
+        +
+
+        (vnoise(vW.xz * 0.5) - 0.5)
+        * 0.035
+        * (1.0 - smoothstep(30.0, 160.0, d))
+
+        +
+
+        (vnoise(vW.xz * 3.0) - 0.5)
+        * 0.03
+        * (1.0 - smoothstep(8.0, 50.0, d));
+
+      vec3 base = vec3(0.965, 0.955, 0.94);
+
+      // 먼 곳에 하늘빛이 살짝 번지는 효과
+
+      base = mix(
+        base,
+        vec3(0.97, 0.90, 0.88),
+        smoothstep(60.0, 450.0, d) * 0.6
+      );
+
+      // [굴곡] 경사에 따른 명암.
+      // 빛이 오는 쪽 사면은 밝고, 반대쪽은 옅은 청록빛 그림자가 짐
+      vec3 N = normalize(vN);
+      vec3 L = normalize(vec3(0.35, 0.55, -0.6));
+
+      float lit = dot(N, L) * 0.5 + 0.5;
+
+      float shade = clamp(1.0 + (lit - 0.81) * 1.6, 0.6, 1.04);
+
+      vec3 col = (base + n) * shade;
+
+      float shadow = smoothstep(0.0, 0.3, 0.81 - lit);
+
+      col = mix(col, col * vec3(0.78, 0.92, 0.96), shadow * 0.8);
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `
+});
+
+// [굴곡] 격자 메시. 높이는 셰이더가 정하므로 평평하게 눕혀서 만든다.
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(
+    GROUND_R * 2,
+    GROUND_R * 2,
+    Math.round(GROUND_R * 2 / CELL),
+    Math.round(GROUND_R * 2 / CELL)
+  ).rotateX(-Math.PI / 2),
+  groundMat
+);
+
+ground.frustumCulled = false;
+scene.add(ground);
+
+
+// ==================================================
+// 4. 캔버스 텍스처 생성 함수
+// ==================================================
+
+function canvasTex(size, draw) {
+
+  const c = document.createElement("canvas");
+
+  c.width = c.height = size;
+
+  draw(c.getContext("2d"), size);
+
+  const t = new THREE.CanvasTexture(c);
+
+  t.anisotropy = 4;
+
+  return t;
+}
+
+
+// ==================================================
+// 5. 오브젝트 배치 설정
+// 여기만 수정하면 돼!
+// (y 는 "그 자리 땅 표면에서 얼마나 떠 있는지"로 계산돼)
+// ==================================================
+
+const objects = [
+
+  // 이미지
+
+  {
+    type: "image",
+    src: "../images/ran.jpg",
+    x: -28,
+    y: 5,
+    z: -90,
+    width: 12,
+    height: 8
+  },
+
+  {
+    type: "image",
+    src: "../images/sacrifice.jpg",
+    x: -45,
+    y: 5,
+    z: -90,
+    width: 12,
+    height: 8
+  },
+
+{
+  type: "image",
+  src: "../images/fire1.jpg",
+  x: 50,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/fire2.jpg",
+  x: 65,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/fire3.jpg",
+  x: 80,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/fire4.jpg",
+  x: 95,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/fire5.jpg",
+  x: 110,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/fire6.jpg",
+  x: 125,
+  y: 5,
+  z: -30,
+  width: 12,
+  height: 8
+},
+
+{
+  type: "image",
+  src: "../images/book1.png",
+  x: 250,
+  y: 3,
+  z: -30,
+  width: 12,
+  height: 8
+},
+{
+  type: "image",
+  src: "../images/book2.jpg",
+  x: 263,
+  y: 4,
+  z: -50,
+  width: 30,
+  height: 50
+},
+{
+  type: "image",
+  src: "../images/book3.png",
+  x: 263,
+  y: 4,
+  z: -30,
+  width: 30,
+  height: 50
+},
+{
+  type: "image",
+  src: "../images/book4.png",
+  x: 270,
+  y: 8,
+  z: -10,
+  width: 10,
+  height: 10
+},
+{
+  type: "image",
+  src: "../images/book5.png",
+  x: 270,
+  y: 8,
+  z: -15,
+  width: 10,
+  height: 10
+},
+
+
+  // 텍스트
+
+{
+  type: "text",
+  content: `구로사와 아키라 〈란〉(1985)과 안드레이 타르코프스키 〈희생〉(1986)의 한 장면이다.
+〈란〉의 성은 불타는 장면을 만들기 위해 지어졌고
+〈희생〉의 집은 7분 롱테이크 촬영으로 불타는 장면을 찍은 뒤 필름에 문제가 생기자 똑같이 복원되어 다시 태워졌다.
+김성환 작가는 개인전 ‘Ua a‘o ‘ia ‘o ia e ia 우아 아오 이아 오 이아 에 이아’에
+이 장면을 가져와 감독에 의해 소멸(불타는 세트장)하는 동시에 생성(영화)되는 영화의 양면성을 보여줬다.
+나는 오래도록 이 파괴와 창조가 뒤섞인 이미지가 머릿속에 맴돌았다.
+실물은 전소된 채 기록으로만 남은 다른 불타는 이미지들과 나란히 놓였을 때
+그 공간이 거대한 몽타주 같다고 느껴진다며 감상을 남기긴 했으나 사실 하나로 정리되지 않았다.
+누군가에겐 쉽게 해석될 수 있음에도 나에겐 이 이미지들이 거리를 둔 채 둥둥 떠다니다가 어느 순간 의식할 만한 계기도 없이 딱 맞붙는 거다.
+이 경험에서 나는 살면서 맞닥뜨린 또 다른 불타는 이미지들과도 연결 짓는 시도를 하고 싶어졌다.`,
+  x: 0,
+  y: 5,
+  z: -90,
+  size: 5,
+  color: "#000000"
+},
+
+{
+  type: "text",
+  content: `기억 속 처음 살았던 집. 네 살 무렵부터 살았고 지금도 여전히 나의 본가인 집, 그 이전, 핵가족의 형태로 셋이 살았을 그 집의 이미지가 어디서 형성된 건지 평생을 따라다닌다. 현관문을 열면 거실이자 주방인 곳에 테이블이 놓여 있었고 거기서 밥을 먹었다. 오픈형과 분리형 원룸의 사이일까. 문도 없이, 문지방을 넘으면 바로 유일한 방이 나오는데 거실보다 넓었다. 그 방의 벽지는 온통 새빨갛고 퀸사이즈 침대 서른 개는 붙였을 정도의 하얀 침대 하나가 방을 채웠다. 침대에 누워서 맞은편 벽을 올려다보면 또 아주 거대한 티비가 날 내려다보고 있었다. 방엔 침대와 티비, 딱 두 개만 존재하는 미니멀 형태를 띠었는데 사이즈는 맥시멀이었다.
+
+그 집을 완전히 잊어버리기 전에 이미지로나마 담고 싶어 가장 비슷한 느낌의 모텔을 알아봤다. 2010년대에 올라온 리뷰 사진을 보고 전화를 걸면서 “벽이 빨갛고… 침대는 어떻고… 그 방 아직 있나요?” 묻고 다녔다. 취향이 확고한 변태로 보였을 것 같다. 아무튼 아주 조금 닮은 모텔을 대실해 필름카메라로 촬영하는데 4롤을 쓰고 마지막 롤을 감는 중에 필름이 다시 처음으로 돌아왔다. E 표시가 떠야 할 자리에 1이 떴고 필름이 감길 때까지 같은 장면을 반복해서 찍었다. 필름은 일부 불꽃이 일기도 하고 한 롤에 네 개의 문이 중첩되기도 했다.
+
+그 집이 정말 있었고 우리가 거기서 살았느냐고 가족들에게 묻고 싶지 않다. 분명한 건 나만이 조용히 간직했던 이미지를 촬영이든 글이든 기록을 하면 할수록, 언급을 하면 할수록,  기억이 희미해져가고 있다.`,
+  x: 78,
+  y: 11,
+  z: -6,
+  size: 8,
+  color: "#000000"
+},
+
+{
+  type: "text",
+  content: `고등학생 때 사회 선생님은 금서를 몰래 읽었던 경험을 이야기해 주셨다.
+굉장히 두꺼운 책이 무려 시리즈로 있는데 불온서적으로 지정되어 압수를 당해야만 하는 상황이었다고 한다.
+그 당시 선생님은 너무 읽고 싶어서 절벽에 앉아 한 장 한 장 빠르게 넘기고 읽은 권은 모닥불에 던져 증거를 없애버렸다.
+시간이 지나 한국 금서 목록을 보다가 그 책 이름이 기억났다. 〈태백산맥〉이었다.
+1부의 제목은 한의 모닥불, 2부의 제목은 민중의 불꽃이다.
+그런데 선생님이 계셨던 장소가 절벽이 맞을까. 골목이나 공터였던 것 같기도…`,
+  x: 200,
+  y: 11,
+  z: -1,
+  size: 8,
+  color: "#000000"
+},
+
+
+  // 도형
+
+
+
+];
+
+
+// ==================================================
+// 6. 이미지 오브젝트
+// ==================================================
+
+const textureLoader = new THREE.TextureLoader();
+
+function addImage(obj) {
+
+  textureLoader.load(
+    obj.src,
+
+    (texture) => {
+
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthWrite: false
+      });
+
+      const sprite = new THREE.Sprite(material);
+
+      sprite.scale.set(
+        obj.width,
+        obj.height,
+        1
+      );
+
+      sprite.position.set(
+        obj.x,
+        obj.y + terrainHeight(obj.x, obj.z),
+        obj.z
+      );
+
+      scene.add(sprite);
+
+    },
+
+    undefined,
+
+    (error) => {
+      console.error("이미지 로딩 실패:", obj.src, error);
+    }
+  );
+}
+
+
+
+// ==================================================
+// 7. 텍스트 오브젝트
+// ==================================================
+
+
+function addText(obj) {
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+
+  // 글자 설정
+  const fontSize = 150;
+  const lineHeight = 200;
+  const maxWidth = 10000;
+
+  ctx.font = `${fontSize}px serif`;
+
+  // 엔터 기준으로 먼저 문단 나누기
+  const paragraphs = obj.content.split("\n");
+  const lines = [];
+
+  // 긴 문장은 자동 줄바꿈
+  paragraphs.forEach(paragraph => {
+
+    if (paragraph === "") {
+      lines.push("");
+      return;
+    }
+
+    let line = "";
+
+    for (const char of paragraph) {
+      const testLine = line + char;
+
+      if (ctx.measureText(testLine).width > maxWidth && line !== "") {
+        lines.push(line);
+        line = char;
+      } else {
+        line = testLine;
+      }
+    }
+
+    lines.push(line);
+  });
+
+  // 줄 수에 맞춰 캔버스 크기 설정
+  canvas.width = 12000;
+  canvas.height = Math.max(512, lines.length * lineHeight + 100);
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  ctx.fillStyle = obj.color || "#111111";
+  ctx.font = `${fontSize}px serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  // 각 줄 출력
+  lines.forEach((line, index) => {
+  ctx.fillText(
+  line,
+  50,
+  50 + index * lineHeight + fontSize / 2
+);
+  });
+
+  const texture = new THREE.CanvasTexture(canvas);
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: texture,
+      transparent: true,
+      depthWrite: false
+    })
+  );
+
+  // 기존 크기와 위치 설정 유지
+  const aspect = canvas.height / canvas.width;
+
+  sprite.scale.set(
+    obj.size * 4,
+    obj.size * 4 * aspect,
+    1
+  );
+
+  sprite.position.set(
+    obj.x,
+    obj.y + terrainHeight(obj.x, obj.z),
+    obj.z
+  );
+
+  scene.add(sprite);
+}
+
+
+
+// ==================================================
+// 8. 도형 오브젝트
+// ==================================================
+
+function addShape(obj) {
+
+  let geometry;
+
+  if (obj.shape === "sphere") {
+
+    geometry = new THREE.SphereGeometry(
+      obj.size,
+      32,
+      32
+    );
+
+  }
+
+  else if (obj.shape === "box") {
+
+    geometry = new THREE.BoxGeometry(
+      obj.size,
+      obj.size,
+      obj.size
+    );
+
+  }
+
+  else if (obj.shape === "torus") {
+
+    geometry = new THREE.TorusGeometry(
+      obj.size,
+      obj.size * 0.2,
+      16,
+      64
+    );
+
+  }
+
+  else if (obj.shape === "cone") {
+
+    geometry = new THREE.ConeGeometry(
+      obj.size,
+      obj.size * 2,
+      32
+    );
+
+  }
+
+  else if (obj.shape === "cylinder") {
+
+    geometry = new THREE.CylinderGeometry(
+      obj.size,
+      obj.size,
+      obj.size * 2,
+      32
+    );
+
+  }
+
+  if (!geometry) return;
+
+  const material = new THREE.MeshBasicMaterial({
+    color: obj.color || "#111111"
+  });
+
+  const mesh = new THREE.Mesh(
+    geometry,
+    material
+  );
+
+  mesh.position.set(
+    obj.x,
+    obj.y + terrainHeight(obj.x, obj.z),
+    obj.z
+  );
+
+  scene.add(mesh);
+}
+
+
+// ==================================================
+// 9. 오브젝트 실행
+// ==================================================
+
+objects.forEach(obj => {
+
+  if (obj.type === "image") {
+    addImage(obj);
+  }
+
+  else if (obj.type === "text") {
+    addText(obj);
+  }
+
+  else if (obj.type === "shape") {
+    addShape(obj);
+  }
+
+});
+
+
+// ==================================================
+// 10. 키보드와 마우스
+// ==================================================
+
+const intro = document.getElementById("intro");
+
+const keys = {};
+
+let yaw = 0;
+let pitch = 0;
+
+
+// 인트로 클릭
+
+intro.addEventListener("click", () => {
+
+  renderer.domElement.requestPointerLock();
+
+});
+
+
+// 화면 클릭
+
+renderer.domElement.addEventListener("click", () => {
+
+  if (document.pointerLockElement !== renderer.domElement) {
+
+    renderer.domElement.requestPointerLock();
+
+  }
+
+});
+
+
+// 포인터 잠금 상태
+
+document.addEventListener("pointerlockchange", () => {
+
+  intro.classList.toggle(
+    "hidden",
+    document.pointerLockElement === renderer.domElement
+  );
+
+});
+
+
+// 마우스 방향 전환
+
+document.addEventListener("mousemove", (e) => {
+
+  if (document.pointerLockElement !== renderer.domElement) return;
+
+  yaw -= e.movementX * 0.0022;
+
+  pitch -= e.movementY * 0.0022;
+
+  pitch = Math.max(
+    -1.5,
+    Math.min(1.5, pitch)
+  );
+
+});
+
+
+// 키보드 입력
+
+addEventListener("keydown", (e) => {
+
+  keys[e.code] = true;
+
+});
+
+addEventListener("keyup", (e) => {
+
+  keys[e.code] = false;
+
+});
+
+
+// 창을 벗어나면 키 입력 초기화
+
+addEventListener("blur", () => {
+
+  for (const k in keys) {
+    keys[k] = false;
+  }
+
+});
+
+
+// 화면 크기 변경
+
+addEventListener("resize", () => {
+
+  camera.aspect = innerWidth / innerHeight;
+
+  camera.updateProjectionMatrix();
+
+  renderer.setSize(innerWidth, innerHeight);
+
+});
+
+
+// ==================================================
+// 11. 이동 및 렌더링
+// ==================================================
+
+const clock = new THREE.Clock();
+
+const vel = new THREE.Vector3();
+
+function tick() {
+
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+
+  // 앞뒤 이동
+
+  const fwd =
+    (keys.KeyW || keys.ArrowUp ? 1 : 0) -
+    (keys.KeyS || keys.ArrowDown ? 1 : 0);
+
+
+  // 좌우 이동
+
+  const side =
+    (keys.KeyD || keys.ArrowRight ? 1 : 0) -
+    (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+
+
+  // 걷기 / 달리기
+
+  const speed =
+    keys.ShiftLeft || keys.ShiftRight
+      ? RUN
+      : WALK;
+
+
+  // Q / E 방향 전환
+
+  yaw += (
+    (keys.KeyQ ? 1 : 0) -
+    (keys.KeyE ? 1 : 0)
+  ) * 1.8 * dt;
+
+
+  const sin = Math.sin(yaw);
+  const cos = Math.cos(yaw);
+
+
+  // 이동 방향 계산
+
+  const target = new THREE.Vector3(
+
+    -sin * fwd + cos * side,
+
+    0,
+
+    -cos * fwd - sin * side
+
+  );
+
+
+  if (target.lengthSq() > 0) {
+
+    target.normalize().multiplyScalar(speed);
+
+  }
+
+
+  // 부드러운 이동
+
+  vel.lerp(
+    target,
+    1 - Math.exp(-8 * dt)
+  );
+
+
+  camera.position.x += vel.x * dt;
+  camera.position.z += vel.z * dt;
+
+  // [굴곡] 눈높이를 그 자리 땅 높이에 맞춤 (언덕을 오르내림)
+  camera.position.y =
+    terrainHeight(camera.position.x, camera.position.z) + EYE;
+
+
+  // 카메라 회전
+
+  camera.rotation.set(pitch, yaw, 0);
+
+
+  // 하늘이 카메라를 따라오도록 설정
+
+  sky.position.copy(camera.position);
+
+
+  // [굴곡] 바닥 메시는 격자 간격 단위로만 따라오게 해서
+  // 걸을 때 언덕이 출렁이거나 떨리지 않게 함
+
+  ground.position.set(
+    Math.round(camera.position.x / CELL) * CELL,
+    0,
+    Math.round(camera.position.z / CELL) * CELL
+  );
+
+
+  // 바닥 질감의 기준점도 카메라에 맞춤
+
+  groundMat.uniforms.uCam.value.copy(camera.position);
+
+
+  // 렌더링
+
+  renderer.render(scene, camera);
+
+  requestAnimationFrame(tick);
+
+}
+
+tick();
+
+})();
+</script>
+
+</body>
+</html>
