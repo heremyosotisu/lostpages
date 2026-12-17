@@ -118,7 +118,71 @@
             enter: 11.6,
             exit: 16.6,
             scale: 6
+        },
+
+                                {
+            pattern: String.raw`
+활옥동굴
+            `,
+            enter: 20.0,
+            exit: 25.0,
+            scale: 6
+        },
+
+                                        {
+            pattern: String.raw`
+새참
+            `,
+            enter: 20.8,
+            exit: 25.8,
+            scale: 6
+        },
+
+                                                {
+            pattern: String.raw`
+먹어
+            `,
+            enter: 21.6,
+            exit: 26.6,
+            scale: 6
+        },
+
+                                                        {
+            pattern: String.raw`
+너도 참
+            `,
+            enter: 22.4,
+            exit: 27.4,
+            scale: 6
+        },
+
+                                                        {
+            pattern: String.raw`
+커피
+            `,
+            enter: 23.2,
+            exit: 28.2,
+            scale: 6
+        },
+
+                                                        {
+            pattern: String.raw`
+그을림
+            `,
+            enter: 24.0,
+            exit: 29.0,
+            scale: 6
+        },
+
+                                                        {
+            pattern: String.raw`
+단오
+            `,
+            enter: 24.8,
+            exit: 29.8,
+            scale: 6
         }
+    
     ];
 
 
